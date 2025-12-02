@@ -1,0 +1,34 @@
+# Source files
+src/
+tests/
+examples/
+
+# Configuration files
+tsconfig.json
+tsup.config.ts
+vitest.config.ts
+
+# Development files
+.gitignore
+.git/
+.vscode/
+.idea/
+
+# Test and build artifacts
+coverage/
+*.tsbuildinfo
+
+# Documentation (already included via files field)
+# README.md, CHANGELOG.md, LICENSE are included
+
+# Node modules
+node_modules/
+
+# Logs
+*.log
+npm-debug.log*
+pnpm-debug.log*
+
+# OS files
+.DS_Store
+Thumbs.db

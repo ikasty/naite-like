@@ -1,0 +1,13 @@
+{
+  "name": "naite-examples",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "NODE_ENV=test vitest run",
+    "test:watch": "NODE_ENV=test vitest"
+  },
+  "devDependencies": {
+    "vitest": "^4.0.14"
+  }
+}

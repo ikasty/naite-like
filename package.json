@@ -1,0 +1,64 @@
+{
+  "name": "naite-like",
+  "version": "0.1.0",
+  "description": "A test framework that embeds test traces in production code using AsyncLocalStorage",
+  "type": "module",
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "import": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "require": {
+        "types": "./dist/index.d.cts",
+        "default": "./dist/index.cjs"
+      }
+    }
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "tsup",
+    "dev": "tsup --watch",
+    "test": "vitest"
+  },
+  "keywords": [
+    "test",
+    "testing",
+    "framework",
+    "trace",
+    "async-local-storage",
+    "observability",
+    "debugging",
+    "typescript",
+    "esm",
+    "zero-dependency"
+  ],
+  "author": "",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ikasty/naite-like.git"
+  },
+  "bugs": {
+    "url": "https://github.com/ikasty/naite-like/issues"
+  },
+  "homepage": "https://github.com/ikasty/naite-like#readme",
+  "packageManager": "pnpm@10.16.1",
+  "engines": {
+    "node": ">=12.17.0"
+  },
+  "devDependencies": {
+    "@types/node": "^24.10.1",
+    "tsup": "^8.5.1",
+    "typescript": "^5.9.3",
+    "vitest": "^4.0.14"
+  }
+}

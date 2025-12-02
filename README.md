@@ -24,13 +24,13 @@
 
 ```bash
 # npm
-npm install naite
+npm install naite-like
 
 # pnpm
-pnpm add naite
+pnpm add naite-like
 
 # yarn
-yarn add naite
+yarn add naite-like
 ```
 
 **요구사항**: Node.js >= 12.17.0
@@ -40,7 +40,7 @@ yarn add naite
 ### 1. 프로덕션 코드에 트레이스 삽입
 
 ```typescript
-import { Naite } from 'naite';
+import { Naite } from 'naite-like';
 
 export async function queryComplexResult(params: QueryParams): Promise<QueryResult> {
   Naite.t('step', '첫번째 쿼리 생성');
@@ -63,7 +63,7 @@ export async function queryComplexResult(params: QueryParams): Promise<QueryResu
 
 ```typescript
 import { describe, it, expect } from 'vitest';
-import { Naite, runWithContext } from 'naite';
+import { Naite, runWithContext } from 'naite-like';
 import { queryComplexResult } from './query.js';
 
 describe('QueryTest', () => {

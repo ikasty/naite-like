@@ -1,12 +1,23 @@
-import type { NaiteTrace, ComparisonOperator } from './types.js';
+import type {
+  NaiteTrace,
+  NaiteData,
+  NaiteResult,
+  ComparisonOperator,
+} from './types.js';
 import { get } from './utils.js';
 
 /**
  * Query builder for filtering and retrieving Naite traces
  * Supports method chaining for complex queries
+ *
+ * @typeParam Payload - Type of recorded data (inferred from NaiteEventRegistry)
  */
-export class NaiteQuery {
+export class NaiteQuery<Payload extends NaiteData = NaiteData> {
   constructor(private traces: NaiteTrace[]) {}
+
+  private isComparableValue(value: unknown): value is number | string {
+    return typeof value === 'number' || typeof value === 'string';
+  }
 
   /**
    * Filter traces by file name
@@ -15,11 +26,11 @@ export class NaiteQuery {
    * @example
    * Naite.get('key').fromFile('syncer.test.ts')
    */
-  fromFile(fileName: string): NaiteQuery {
+  fromFile(fileName: string): NaiteQuery<Payload> {
     const filtered = this.traces.filter((t) =>
       t.stack.some((frame) => frame.filePath.endsWith(`/${fileName}`))
     );
-    return new NaiteQuery(filtered);
+    return new NaiteQuery<Payload>(filtered);
   }
 
   /**
@@ -37,7 +48,7 @@ export class NaiteQuery {
   fromFunction(
     funcName: string,
     options: { from: 'direct' | 'indirect' | 'both' } = { from: 'both' }
-  ): NaiteQuery {
+  ): NaiteQuery<Payload> {
     const filtered = this.traces.filter((t) => {
       if (options.from === 'direct') {
         return t.stack[0]?.functionName?.includes(funcName);
@@ -47,7 +58,7 @@ export class NaiteQuery {
       }
       return t.stack.some((f) => f.functionName?.includes(funcName));
     });
-    return new NaiteQuery(filtered);
+    return new NaiteQuery<Payload>(filtered);
   }
 
   /**
@@ -56,39 +67,63 @@ export class NaiteQuery {
    * @param operator - Comparison operator or 'includes'
    * @param value - Value to compare against
    *
+   * Ordering operators (>, <, >=, <=) only match when both values are
+   * numbers or strings, and 'includes' only when both are strings,
+   * so null/undefined fields never pass implicit coercion.
+   *
    * @example
    * Naite.get('user').where('data.userId', '=', 123)
    * Naite.get('query').where('data.length', '>', 10)
    * Naite.get('log').where('data.message', 'includes', 'error')
    */
-  where(
+  where<Value extends NaiteData>(
     path: string,
     operator: ComparisonOperator | 'includes',
-    value: unknown
-  ): NaiteQuery {
+    value: Value
+  ): NaiteQuery<Payload> {
     const filtered = this.traces.filter((trace) => {
       const actual = get(trace, path);
 
       switch (operator) {
         case '>':
-          return (actual as number) > (value as number);
+          return (
+            this.isComparableValue(actual) &&
+            this.isComparableValue(value) &&
+            actual > value
+          );
         case '<':
-          return (actual as number) < (value as number);
+          return (
+            this.isComparableValue(actual) &&
+            this.isComparableValue(value) &&
+            actual < value
+          );
         case '>=':
-          return (actual as number) >= (value as number);
+          return (
+            this.isComparableValue(actual) &&
+            this.isComparableValue(value) &&
+            actual >= value
+          );
         case '<=':
-          return (actual as number) <= (value as number);
+          return (
+            this.isComparableValue(actual) &&
+            this.isComparableValue(value) &&
+            actual <= value
+          );
         case '=':
           return actual === value;
         case '!=':
           return actual !== value;
         case 'includes':
-          return typeof actual === 'string' && actual.includes(value as string);
+          return (
+            typeof actual === 'string' &&
+            typeof value === 'string' &&
+            actual.includes(value)
+          );
         default:
           return false;
       }
     });
-    return new NaiteQuery(filtered);
+    return new NaiteQuery<Payload>(filtered);
   }
 
   /**
@@ -97,7 +132,8 @@ export class NaiteQuery {
    * @example
    * Naite.get('key').result() // [value1, value2, value3]
    */
-  result(): unknown[] {
+  result(): NaiteResult<Payload>;
+  result(): NaiteData[] {
     return this.traces.map((t) => t.data);
   }
 
@@ -107,7 +143,8 @@ export class NaiteQuery {
    * @example
    * Naite.get('key').first() // value1
    */
-  first(): unknown | undefined {
+  first(): Payload;
+  first(): NaiteData {
     return this.traces[0]?.data;
   }
 
@@ -117,7 +154,8 @@ export class NaiteQuery {
    * @example
    * Naite.get('key').last() // valueN
    */
-  last(): unknown | undefined {
+  last(): Payload;
+  last(): NaiteData {
     return this.traces[this.traces.length - 1]?.data;
   }
 
@@ -127,7 +165,8 @@ export class NaiteQuery {
    * @example
    * Naite.get('key').at(2) // value3
    */
-  at(index: number): unknown | undefined {
+  at(index: number): Payload;
+  at(index: number): NaiteData {
     return this.traces[index]?.data;
   }
 

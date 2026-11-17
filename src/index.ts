@@ -18,8 +18,13 @@ export {
 // Type exports
 export type {
   StackFrame,
+  NaiteData,
   NaiteTrace,
   NaiteStore,
+  NaiteEventRegistry,
+  NaiteResult,
+  SerializedTrace,
+  SerializableCheckResult,
   ComparisonOperator,
 } from './types.js';
 
@@ -29,4 +34,5 @@ export {
   extractCallStack,
   parseStackFrame,
   matchesPattern,
+  isSerializable,
 } from './utils.js';

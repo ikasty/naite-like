@@ -1,11 +1,11 @@
 import { describe, it, expect } from 'vitest';
 import { NaiteQuery } from '../src/query.js';
-import type { NaiteTrace } from '../src/types.js';
+import type { NaiteData, NaiteTrace } from '../src/types.js';
 
 // Helper to create mock traces
 function createTrace(
   key: string,
-  data: unknown,
+  data: NaiteData,
   filePath: string = '/test/file.ts',
   functionName: string | null = 'testFunc'
 ): NaiteTrace {
@@ -275,6 +275,44 @@ describe('NaiteQuery', () => {
       expect(result).toEqual([
         { message: 'error occurred' },
         { message: 'error again' },
+      ]);
+    });
+
+    it('should not match null/undefined with ordering operators', () => {
+      const traces = [
+        createTrace('key', { value: null }),
+        createTrace('key', {}),
+        createTrace('key', { value: 0 }),
+      ];
+      const query = new NaiteQuery(traces);
+
+      // null >= 0 and null <= 0 are both true in plain JS
+      expect(query.where('data.value', '>=', 0).result()).toEqual([{ value: 0 }]);
+      expect(query.where('data.value', '<=', 0).result()).toEqual([{ value: 0 }]);
+      expect(query.where('data.value', '<', 1).result()).toEqual([{ value: 0 }]);
+    });
+
+    it('should not match non-comparable values with ordering operators', () => {
+      const traces = [
+        createTrace('key', { value: [20] }),
+        createTrace('key', { value: true }),
+        createTrace('key', { value: 20 }),
+      ];
+      const query = new NaiteQuery(traces);
+
+      expect(query.where('data.value', '>', 10).result()).toEqual([{ value: 20 }]);
+    });
+
+    it('should only match includes when both values are strings', () => {
+      const traces = [
+        createTrace('key', { message: 'code 123' }),
+        createTrace('key', { message: ['123'] }),
+      ];
+      const query = new NaiteQuery(traces);
+
+      expect(query.where('data.message', 'includes', 123).result()).toEqual([]);
+      expect(query.where('data.message', 'includes', '123').result()).toEqual([
+        { message: 'code 123' },
       ]);
     });
 

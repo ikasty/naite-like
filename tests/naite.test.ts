@@ -1,6 +1,7 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, expectTypeOf, vi } from 'vitest';
 import { Naite } from '../src/naite.js';
 import { runWithContext } from '../src/context.js';
+import type { NaiteData } from '../src/types.js';
 
 describe('Naite', () => {
   describe('t() - trace recording', () => {
@@ -277,19 +278,93 @@ describe('Naite', () => {
     });
   });
 
-  describe('logging methods', () => {
-    it('should have logging methods (d, i, w, e)', () => {
-      expect(typeof Naite.d).toBe('function');
-      expect(typeof Naite.i).toBe('function');
-      expect(typeof Naite.w).toBe('function');
-      expect(typeof Naite.e).toBe('function');
+  describe('removed logging methods', () => {
+    it('should not expose d, i, w, e', () => {
+      const naite = Naite as unknown as Record<string, unknown>;
+      expect(naite.d).toBeUndefined();
+      expect(naite.i).toBeUndefined();
+      expect(naite.w).toBeUndefined();
+      expect(naite.e).toBeUndefined();
+    });
+  });
+
+  describe('getAllTraces() - serialized export', () => {
+    it('should return empty array outside context', () => {
+      expect(Naite.getAllTraces()).toEqual([]);
     });
 
-    it('should not throw when called', () => {
-      expect(() => Naite.d('debug')).not.toThrow();
-      expect(() => Naite.i('info')).not.toThrow();
-      expect(() => Naite.w('warn')).not.toThrow();
-      expect(() => Naite.e('error')).not.toThrow();
+    it('should export traces with location and ISO timestamp', async () => {
+      await runWithContext(() => {
+        Naite.t('a', { id: 1 });
+        Naite.t('b', 'text');
+        Naite.t('a', { id: 2 });
+
+        const traces = Naite.getAllTraces();
+        expect(traces.map((t) => [t.key, t.value])).toEqual([
+          ['a', { id: 1 }],
+          ['a', { id: 2 }],
+          ['b', 'text'],
+        ]);
+        for (const trace of traces) {
+          expect(trace.filePath).toMatch(/naite\.test\.ts$/);
+          expect(trace.lineNumber).toBeGreaterThan(0);
+          expect(new Date(trace.at).toISOString()).toBe(trace.at);
+        }
+      });
+    });
+
+    it('should warn and coerce non-serializable values', async () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      try {
+        await runWithContext(() => {
+          const circular: Record<string, unknown> = { name: 'loop' };
+          circular.self = circular;
+
+          Naite.t('fn', { run: () => 1, ok: true });
+          Naite.t('date', new Date('2025-01-01T00:00:00.000Z'));
+          Naite.t('big', 10n);
+          Naite.t('sym', Symbol('s'));
+          Naite.t('circular', circular);
+          Naite.t('undef', undefined);
+
+          const values = Object.fromEntries(
+            Naite.getAllTraces().map((t) => [t.key, t.value])
+          );
+          expect(values).toEqual({
+            fn: { ok: true },
+            date: '2025-01-01T00:00:00.000Z',
+            big: '10',
+            sym: 'Symbol(s)',
+            circular: '[object Object]',
+            undef: '',
+          });
+
+          // fn and sym are non-serializable; circular refs are allowed
+          expect(warn).toHaveBeenCalledTimes(2);
+        });
+      } finally {
+        warn.mockRestore();
+      }
+    });
+  });
+
+  describe('NaiteEventRegistry - typed keys', () => {
+    it('should infer payload type for registered keys', async () => {
+      await runWithContext(() => {
+        Naite.t('typed:user', { id: 1, name: 'kim' });
+
+        const user = Naite.get('typed:user').first();
+        expectTypeOf(user).toEqualTypeOf<{ id: number; name: string }>();
+        expect(user.name).toBe('kim');
+
+        expectTypeOf(Naite.get('untyped').first()).toEqualTypeOf<NaiteData>();
+      });
     });
   });
 });
+
+declare module '../src/types.js' {
+  interface NaiteEventRegistry {
+    'typed:user': { id: number; name: string };
+  }
+}

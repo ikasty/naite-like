@@ -102,7 +102,7 @@ Naite.t('result', { success: true });
 
 #### `Naite.get(keyPattern: string): NaiteQuery`
 
-키 또는 와일드카드 패턴으로 트레이스를 조회합니다.
+키 또는 와일드카드 패턴으로 트레이스를 조회합니다. `NaiteEventRegistry`에 등록한 키는 타입이 지정된 `NaiteQuery<Payload>`를 반환합니다 ([타입이 지정된 키](#타입이-지정된-키-naiteeventregistry) 참고).
 
 ```typescript
 // 정확한 키 매칭
@@ -113,7 +113,7 @@ Naite.get('syncer:*').result();  // 모든 syncer:* 트레이스
 Naite.get('syncer:*:user').result();  // syncer:{any}:user 형태
 ```
 
-#### `Naite.getAll(): Record<string, unknown[]>`
+#### `Naite.getAll(): Record<string, NaiteData[]>`
 
 모든 트레이스를 객체 형태로 반환합니다.
 
@@ -121,6 +121,21 @@ Naite.get('syncer:*:user').result();  // syncer:{any}:user 형태
 const all = Naite.getAll();
 // { userId: [123], step: ['processing data'], ... }
 ```
+
+#### `Naite.getAllTraces(): SerializedTrace[]`
+
+모든 트레이스를 프로세스/스레드 경계를 넘길 수 있는 직렬화된 형태로 반환합니다. vitest의 `task.meta`를 통해 리포터로 트레이스를 넘기는 등의 용도로 사용합니다.
+
+```typescript
+const traces = Naite.getAllTraces();
+// [{ key: 'userId', value: 123, filePath: '/.../user.ts', lineNumber: 10, at: '2025-...' }, ...]
+```
+
+`Naite.t()`는 어떤 값이든 기록할 수 있지만, 내보낼 때는 JSON으로 변환됩니다. 함수, Symbol, Promise, 클래스 인스턴스처럼 직렬화할 수 없는 값이 있으면 `console.warn`으로 경고합니다. 변환 규칙은 다음과 같습니다.
+
+- `null`/`undefined`는 `''`
+- `bigint`는 문자열
+- JSON으로 표현할 수 없는 값(순환 참조, Symbol 등)은 `String(value)`
 
 #### `Naite.del(key: string): void`
 
@@ -138,7 +153,7 @@ Naite.del('userId');
 
 체이닝 방식으로 트레이스를 필터링하고 조회합니다.
 
-#### `.result(): unknown[]`
+#### `.result(): NaiteResult<Payload>`
 
 모든 데이터를 배열로 반환합니다.
 
@@ -146,7 +161,7 @@ Naite.del('userId');
 Naite.get('key').result();  // [value1, value2, value3]
 ```
 
-#### `.first(): unknown | undefined`
+#### `.first(): Payload`
 
 첫 번째 데이터를 반환합니다.
 
@@ -154,7 +169,7 @@ Naite.get('key').result();  // [value1, value2, value3]
 Naite.get('key').first();  // value1
 ```
 
-#### `.last(): unknown | undefined`
+#### `.last(): Payload`
 
 마지막 데이터를 반환합니다.
 
@@ -162,7 +177,7 @@ Naite.get('key').first();  // value1
 Naite.get('key').last();  // value3
 ```
 
-#### `.at(index: number): unknown | undefined`
+#### `.at(index: number): Payload`
 
 n번째 데이터를 반환합니다 (0-based).
 
@@ -195,7 +210,7 @@ Naite.get('trace').fromFunction('renderTemplate', { from: 'direct' }).result();
 Naite.get('trace').fromFunction('renderTemplate', { from: 'indirect' }).result();
 ```
 
-#### `.where(path: string, operator: ComparisonOperator, value: unknown): NaiteQuery`
+#### `.where(path: string, operator: ComparisonOperator | 'includes', value: NaiteData): NaiteQuery`
 
 데이터 필드 조건으로 필터링합니다.
 
@@ -211,6 +226,8 @@ Naite.get('log').where('data.message', 'includes', 'error').result();
 ```
 
 **지원 연산자**: `>`, `<`, `>=`, `<=`, `=`, `!=`, `includes`
+
+크기 비교 연산자(`>`, `<`, `>=`, `<=`)는 양쪽 값이 모두 number 또는 string일 때만, `includes`는 양쪽 모두 string일 때만 일치합니다. 따라서 `null >= 0`처럼 JS 암묵적 형변환으로 인해 값이 없는 필드가 조건을 통과하는 일이 없습니다.
 
 #### `.getTraces(): NaiteTrace[]`
 
@@ -276,6 +293,23 @@ const result = Naite.get('trace')
   .where('data.userId', '=', 123)
   .first();
 ```
+
+### 타입이 지정된 키 (`NaiteEventRegistry`)
+
+module augmentation으로 키별 payload 타입을 등록하면 `Naite.get()`의 결과에 타입이 지정됩니다. 등록하지 않은 키는 기존처럼 `NaiteData`로 다룹니다.
+
+```typescript
+declare module 'naite-like' {
+  interface NaiteEventRegistry {
+    'user:created': { id: number; name: string };
+  }
+}
+
+const user = Naite.get('user:created').first(); // { id: number; name: string }
+expect(user.name).toBe('kim');
+```
+
+> `first()`/`last()`/`at()`은 `expect()`와 함께 쓰기 편하도록 `| undefined` 없이 `Payload`를 반환합니다. 트레이스가 없으면 런타임에는 `undefined`가 반환될 수 있으니 주의하세요.
 
 ### 와일드카드 패턴
 
@@ -426,3 +460,5 @@ it('should filter by conditions', async () => {
 ## 라이센스
 
 MIT (https://github.com/cartanova-ai/sonamu/blob/ac2e3883629b9c12f10c945654aa5682a50fb529/modules/sonamu/package.json#L29 에 기반함)
+
+Upstream 반영 기준: [cartanova-ai/sonamu@8e8aa01](https://github.com/cartanova-ai/sonamu/tree/8e8aa0185bff42ac096c4205f873c3dbb33881a7/modules/sonamu/src/naite) (`modules/sonamu/src/naite`, 2026-08-27)

@@ -1,5 +1,10 @@
 import { describe, it, expect } from 'vitest';
-import { get, matchesPattern, parseStackFrame } from '../src/utils.js';
+import {
+  get,
+  isSerializable,
+  matchesPattern,
+  parseStackFrame,
+} from '../src/utils.js';
 
 describe('utils', () => {
   describe('get', () => {
@@ -118,6 +123,58 @@ describe('utils', () => {
       const frame = parseStackFrame(line);
 
       expect(frame).toBeNull();
+    });
+  });
+
+  describe('isSerializable', () => {
+    it('should accept primitives and structured-cloneable objects', () => {
+      expect(isSerializable(null).valid).toBe(true);
+      expect(isSerializable(undefined).valid).toBe(true);
+      expect(isSerializable(10n).valid).toBe(true);
+      expect(
+        isSerializable({
+          a: 1,
+          b: 'x',
+          c: [true, new Date()],
+          d: new Map([['k', new Set([1])]]),
+          e: new Uint8Array(2),
+          f: new Error('boom'),
+        }).valid
+      ).toBe(true);
+    });
+
+    it('should allow circular references', () => {
+      const obj: Record<string, unknown> = {};
+      obj.self = obj;
+      expect(isSerializable(obj).valid).toBe(true);
+    });
+
+    it('should reject non-serializable values with a path', () => {
+      expect(isSerializable(() => 1)).toEqual({
+        valid: false,
+        reason: 'Function at (root)',
+      });
+      expect(isSerializable({ deep: { nested: Promise.resolve() } })).toEqual({
+        valid: false,
+        reason: 'Promise at deep.nested',
+      });
+      expect(isSerializable([1, Symbol('s')])).toEqual({
+        valid: false,
+        reason: 'Symbol at [1]',
+      });
+      expect(isSerializable({ re: /a/ }).reason).toBe('RegExp at re');
+      expect(isSerializable(new Map([['k', new WeakMap()]])).reason).toBe(
+        'WeakMap at Map.value[0]'
+      );
+    });
+
+    it('should reject class instances', () => {
+      class Foo {}
+      expect(isSerializable({ foo: new Foo() })).toEqual({
+        valid: false,
+        reason: 'Class instance (Foo) at foo',
+      });
+      expect(isSerializable(Object.create(null)).valid).toBe(true);
     });
   });
 });
